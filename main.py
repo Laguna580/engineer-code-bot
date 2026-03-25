@@ -28,8 +28,9 @@ if not API_TOKEN:
 bot = Bot(token=API_TOKEN)
 dp = Dispatcher()
 
-# Часовой пояс для отображения
+# Часовые пояса
 DISPLAY_TZ = pytz.timezone(config.DISPLAY_TIMEZONE)
+CHINA_TZ = pytz.timezone(config.CHINA_TIMEZONE)
 
 # Глобальная переменная для хранения ID сообщения
 current_message_id = config.MESSAGE_ID_TO_EDIT
@@ -64,10 +65,7 @@ TIMEZONES = [
 
 # ========== ФУНКЦИИ ДЛЯ ЭКРАНИРОВАНИЯ MARKDOWNV2 ==========
 def escape_markdown(text: str) -> str:
-    """
-    Экранирует специальные символы для MarkdownV2.
-    Список символов: _ * [ ] ( ) ~ ` > # + - = | { } . !
-    """
+    """Экранирует специальные символы для MarkdownV2"""
     special_chars = r'_*[]()~`>#+-=|{}.!'
     return re.sub(f'([{re.escape(special_chars)}])', r'\\\1', text)
 
@@ -79,6 +77,10 @@ def get_local_time(timezone_name: str = None) -> datetime:
     else:
         tz = pytz.timezone(timezone_name)
     return datetime.now(tz)
+
+def get_china_time() -> datetime:
+    """Возвращает текущее время в Китае (UTC+8)"""
+    return datetime.now(CHINA_TZ)
 
 def generate_code_for_time(target_time: datetime) -> str:
     """
@@ -107,10 +109,7 @@ def get_current_time_for_offset(offset_hours: int) -> str:
     return local_time.strftime("%H:%M")
 
 def generate_all_timezone_data() -> list:
-    """
-    Генерирует данные для всех часовых поясов:
-    возвращает список словарей с названием, временем и кодом
-    """
+    """Генерирует данные для всех часовых поясов"""
     data = []
     utc_now = datetime.now(pytz.UTC)
     
@@ -124,11 +123,56 @@ def generate_all_timezone_data() -> list:
             "code": code
         })
     
-    # Сортируем по offset
     return sorted(data, key=lambda x: TIMEZONES[[t["name"] for t in TIMEZONES].index(x["name"])]["offset"])
 
+def generate_china_codes_for_day() -> list:
+    """
+    Генерирует коды на все часы текущего дня по Китайскому времени
+    Возвращает список: [(час, время_в_формате_ЧЧ:ММ, код), ...]
+    """
+    now_china = get_china_time()
+    codes = []
+    
+    # Генерируем для каждого часа с 00:00 до 23:00
+    for hour in range(24):
+        time_point = now_china.replace(hour=hour, minute=0, second=0, microsecond=0)
+        code = generate_code_for_time(time_point)
+        time_str = time_point.strftime("%H:%M")
+        codes.append({
+            "hour": hour,
+            "time": time_str,
+            "code": code
+        })
+    
+    return codes
+
+def format_china_codes_table(codes: list, update_time: datetime) -> str:
+    """Форматирует таблицу кодов для Китая (HTML с <pre>)"""
+    
+    table = (
+        f"🇨🇳 <b>Коды по Китайскому времени (UTC+8)</b>\n"
+        f"🔄 Обновлено: 📅 {update_time.strftime('%d.%m.%Y')} 🕒 {update_time.strftime('%H:%M:%S')} (Китай)\n\n"
+        f"<pre>"
+        f"┌──────────┬──────────┬─────────┐\n"
+        f"│   Время  │  Час     │   Код   │\n"
+        f"├──────────┼──────────┼─────────┤\n"
+    )
+    
+    for item in codes:
+        # Форматируем час: 00:00, 01:00, ..., 23:00
+        hour_display = f"{item['hour']:02d}:00"
+        table += f"│ {item['time']:<8} │ {hour_display:<8} │ {item['code']:7} │\n"
+    
+    table += (
+        f"└──────────┴──────────┴─────────┘\n"
+        f"</pre>\n"
+        f"⏰ Коды указаны для каждого часа (00:00 - 23:00)"
+    )
+    
+    return table
+
 def format_codes_table_html(data: list, update_time: datetime) -> str:
-    """Форматирует коды в виде красивой таблицы с текущим временем (HTML с <pre>)"""
+    """Форматирует коды в виде красивой таблицы для всех поясов"""
     
     table = (
         f"🔄 Обновлено: 📅 {update_time.strftime('%d.%m.%Y')} 🕒 {update_time.strftime('%H:%M:%S')} ({config.DISPLAY_TIMEZONE})\n\n"
@@ -151,10 +195,7 @@ def format_codes_table_html(data: list, update_time: datetime) -> str:
 
 # ========== ФУНКЦИИ ДЛЯ РАБОТЫ С СООБЩЕНИЕМ ==========
 async def get_or_create_message() -> int:
-    """
-    Возвращает ID сообщения для редактирования.
-    Если сообщение не задано в конфиге - создает новое.
-    """
+    """Возвращает ID сообщения для редактирования"""
     global current_message_id
     
     if current_message_id:
@@ -236,14 +277,46 @@ async def send_welcome(message: Message):
         "👋 Привет\\! Я бот для генерации кодов в инженерное меню\\.\n\n"
         "📌 *Доступные команды:*\n"
         "/table — таблица кодов для всех часовых поясов\n"
+        "/china — таблица кодов по Китайскому времени \\(UTC\\+8\\) на сутки\n"
+        "/china\\_now — текущий код по Китайскому времени\n"
         "/code_utc \\[смещение\\] — код для конкретного UTC \\(например\\: /code_utc 3\\)\n"
         "/now — текущее время\n"
         "/timezones — список поддерживаемых поясов\n"
         "/config — показать текущие настройки\n"
         "/reset\\_message — создать новое сообщение \\(если что\\-то сломалось\\)\n\n"
-        "🤖 Бот автоматически обновляет коды каждый час"
+        "🤖 Бот автоматически обновляет таблицу всех поясов каждый час"
     )
     await message.answer(text, parse_mode="MarkdownV2")
+
+@dp.message(Command("china_now"))
+async def send_china_now(message: Message):
+    """Отправляет текущий код по Китайскому времени"""
+    try:
+        china_time = get_china_time()
+        code = generate_code_for_time(china_time)
+        
+        text = (
+            f"🇨🇳 *Китайское время \\(UTC\\+8\\)*\n\n"
+            f"📅 {escape_markdown(china_time.strftime('%d.%m.%Y'))}\n"
+            f"🕒 {escape_markdown(china_time.strftime('%H:%M'))}\n"
+            f"🔑 *{code}*"
+        )
+        await message.answer(text, parse_mode="MarkdownV2")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
+        logger.error(f"Error in /china_now: {e}")
+
+@dp.message(Command("china"))
+async def send_china_codes(message: Message):
+    """Отправляет таблицу кодов на сутки по Китайскому времени"""
+    try:
+        codes = generate_china_codes_for_day()
+        now_china = get_china_time()
+        response = format_china_codes_table(codes, now_china)
+        await message.answer(response, parse_mode="HTML")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
+        logger.error(f"Error in /china: {e}")
 
 @dp.message(Command("reset_message"))
 async def reset_message(message: Message):
@@ -262,7 +335,8 @@ async def show_config(message: Message):
         f"📌 Ветка ID: `{config.TARGET_THREAD_ID}`\n"
         f"📝 ID сообщения: `{current_message_id or 'не задано'}`\n"
         f"📌 Закреплено: {'да' if config.PIN_MESSAGE else 'нет'}\n"
-        f"🌍 Часовой пояс: {escape_markdown(config.DISPLAY_TIMEZONE)}"
+        f"🌍 Часовой пояс: {escape_markdown(config.DISPLAY_TIMEZONE)}\n"
+        f"🇨🇳 Китайский пояс: {escape_markdown(config.CHINA_TIMEZONE)}"
     )
     await message.answer(text, parse_mode="MarkdownV2")
 
@@ -280,11 +354,13 @@ async def send_current_time(message: Message):
     """Показывает текущее время (MarkdownV2)"""
     utc_now = datetime.now(pytz.UTC)
     local_now = get_local_time()
+    china_now = get_china_time()
     
     text = (
         f"🕐 *Текущее время*\n\n"
         f"UTC: {escape_markdown(utc_now.strftime('%d.%m.%Y %H:%M:%S'))}\n"
-        f"Локальное: {escape_markdown(local_now.strftime('%d.%m.%Y %H:%M:%S'))} ({escape_markdown(config.DISPLAY_TIMEZONE)})"
+        f"Локальное: {escape_markdown(local_now.strftime('%d.%m.%Y %H:%M:%S'))} ({escape_markdown(config.DISPLAY_TIMEZONE)})\n"
+        f"🇨🇳 Китай: {escape_markdown(china_now.strftime('%d.%m.%Y %H:%M:%S'))} (UTC+8)"
     )
     await message.answer(text, parse_mode="MarkdownV2")
 
@@ -380,8 +456,7 @@ async def main():
     """Главная функция запуска бота"""
     logger.info("🚀 Бот запускается...")
     logger.info(f"📢 Группа: {config.GROUP_CHAT_ID}, Ветка: {config.TARGET_THREAD_ID}")
-    logger.info(f"📝 Режим таблиц: HTML с <pre>")
-    logger.info(f"📝 Режим команд: MarkdownV2 с экранированием")
+    logger.info(f"🇨🇳 Китайское время: {config.CHINA_TIMEZONE}")
     
     asyncio.create_task(hourly_update_job())
     await dp.start_polling(bot)
