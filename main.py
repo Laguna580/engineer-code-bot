@@ -146,36 +146,18 @@ def generate_china_codes_for_day() -> list:
     
     return codes
 
-def format_china_codes_table(codes: list, update_time: datetime) -> str:
-    """Форматирует таблицу кодов для Китая (HTML с <pre>)"""
-    
-    table = (
-        f"🇨🇳 <b>Коды по Китайскому времени (UTC+8)</b>\n"
-        f"🔄 Обновлено: 📅 {update_time.strftime('%d.%m.%Y')} 🕒 {update_time.strftime('%H:%M:%S')} (Китай)\n\n"
-        f"<pre>"
-        f"┌──────────┬──────────┬─────────┐\n"
-        f"│   Время  │  Час     │   Код   │\n"
-        f"├──────────┼──────────┼─────────┤\n"
-    )
-    
-    for item in codes:
-        # Форматируем час: 00:00, 01:00, ..., 23:00
-        hour_display = f"{item['hour']:02d}:00"
-        table += f"│ {item['time']:<8} │ {hour_display:<8} │ {item['code']:7} │\n"
-    
-    table += (
-        f"└──────────┴──────────┴─────────┘\n"
-        f"</pre>\n"
-        f"⏰ Коды указаны для каждого часа (00:00 - 23:00)"
-    )
-    
-    return table
+# ========== ФУНКЦИИ ФОРМАТИРОВАНИЯ ТАБЛИЦ ==========
 
-def format_codes_table_html(data: list, update_time: datetime) -> str:
-    """Форматирует коды в виде красивой таблицы для всех поясов"""
+def format_codes_table_html(data: list, update_time: datetime, china_codes: list = None) -> str:
+    """
+    Форматирует коды в виде красивой таблицы.
+    Если переданы china_codes, добавляет блок с полным расписанием Китая.
+    """
     
+    # Основная таблица всех поясов
     table = (
         f"🔄 Обновлено: 📅 {update_time.strftime('%d.%m.%Y')} 🕒 {update_time.strftime('%H:%M:%S')} ({config.DISPLAY_TIMEZONE})\n\n"
+        f"<b>🌍 Все часовые пояса (текущее время)</b>\n\n"
         f"<pre>"
         f"┌──────────────┬──────────┬─────────┐\n"
         f"│ Часовой пояс │  Время   │   Код   │\n"
@@ -185,13 +167,49 @@ def format_codes_table_html(data: list, update_time: datetime) -> str:
     for item in data:
         table += f"│ {item['name']:12} │  {item['time']}   │ {item['code']:7} │\n"
     
-    table += (
-        f"└──────────────┴──────────┴─────────┘\n"
-        f"</pre>\n"
-        f"⏰ Следующее обновление через 1 час"
-    )
+    table += f"└──────────────┴──────────┴─────────┘\n</pre>\n\n"
+    
+    # Блок с полным расписанием Китая
+    if china_codes:
+        table += (
+            f"<b>🇨🇳 Китай (UTC+8) — коды на весь день</b>\n\n"
+            f"<pre>"
+            f"┌──────────┬──────────┬─────────┐\n"
+            f"│   Время  │  Час     │   Код   │\n"
+            f"├──────────┼──────────┼─────────┤\n"
+        )
+        
+        for item in china_codes:
+            hour_display = f"{item['hour']:02d}:00"
+            table += f"│ {item['time']:<8} │ {hour_display:<8} │ {item['code']:7} │\n"
+        
+        table += (
+            f"└──────────┴──────────┴─────────┘\n"
+            f"</pre>\n"
+            f"⏰ Коды указаны для каждого часа (00:00 - 23:00)\n\n"
+        )
+    
+    table += f"🔄 Следующее обновление через 1 час"
     
     return table
+
+# ========== КОМАНДА /table ==========
+@dp.message(Command("table", "codes"))
+async def send_codes_table(message: Message):
+    """Отправляет таблицу кодов для всех часовых поясов + полный день Китая"""
+    try:
+        # Данные для всех поясов (текущее время)
+        data = generate_all_timezone_data()
+        
+        # Данные для Китая на весь день
+        china_codes = generate_china_codes_for_day()
+        
+        now_local = get_local_time()
+        response = format_codes_table_html(data, now_local, china_codes)
+        await message.answer(response, parse_mode="HTML")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
+        logger.error(f"Error in /table: {e}")
 
 # ========== ФУНКЦИИ ДЛЯ РАБОТЫ С СООБЩЕНИЕМ ==========
 async def get_or_create_message() -> int:
