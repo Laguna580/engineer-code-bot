@@ -128,12 +128,11 @@ def generate_all_timezone_data() -> list:
 def generate_china_codes_for_day() -> list:
     """
     Генерирует коды на все часы текущего дня по Китайскому времени
-    Возвращает список: [(час, время_в_формате_ЧЧ:ММ, код), ...]
+    Возвращает список: [{"hour": 0, "time": "00:00", "code": "#*..."}, ...]
     """
     now_china = get_china_time()
     codes = []
     
-    # Генерируем для каждого часа с 00:00 до 23:00
     for hour in range(24):
         time_point = now_china.replace(hour=hour, minute=0, second=0, microsecond=0)
         code = generate_code_for_time(time_point)
@@ -145,8 +144,6 @@ def generate_china_codes_for_day() -> list:
         })
     
     return codes
-
-# ========== ФУНКЦИИ ФОРМАТИРОВАНИЯ ТАБЛИЦ ==========
 
 def format_codes_table_html(data: list, update_time: datetime, china_codes: list = None) -> str:
     """
@@ -193,24 +190,6 @@ def format_codes_table_html(data: list, update_time: datetime, china_codes: list
     
     return table
 
-# ========== КОМАНДА /table ==========
-@dp.message(Command("table", "codes"))
-async def send_codes_table(message: Message):
-    """Отправляет таблицу кодов для всех часовых поясов + полный день Китая"""
-    try:
-        # Данные для всех поясов (текущее время)
-        data = generate_all_timezone_data()
-        
-        # Данные для Китая на весь день
-        china_codes = generate_china_codes_for_day()
-        
-        now_local = get_local_time()
-        response = format_codes_table_html(data, now_local, china_codes)
-        await message.answer(response, parse_mode="HTML")
-    except Exception as e:
-        await message.answer(f"❌ Ошибка: {e}")
-        logger.error(f"Error in /table: {e}")
-
 # ========== ФУНКЦИИ ДЛЯ РАБОТЫ С СООБЩЕНИЕМ ==========
 async def get_or_create_message() -> int:
     """Возвращает ID сообщения для редактирования"""
@@ -226,8 +205,9 @@ async def get_or_create_message() -> int:
     
     try:
         data = generate_all_timezone_data()
+        china_codes = generate_china_codes_for_day()
         now_local = get_local_time()
-        text = format_codes_table_html(data, now_local)
+        text = format_codes_table_html(data, now_local, china_codes)
         
         msg = await bot.send_message(
             chat_id=config.GROUP_CHAT_ID,
@@ -265,8 +245,9 @@ async def update_codes_message():
             current_message_id = await get_or_create_message()
         
         data = generate_all_timezone_data()
+        china_codes = generate_china_codes_for_day()
         now_local = get_local_time()
-        new_text = format_codes_table_html(data, now_local)
+        new_text = format_codes_table_html(data, now_local, china_codes)
         
         await bot.edit_message_text(
             chat_id=config.GROUP_CHAT_ID,
@@ -294,7 +275,7 @@ async def send_welcome(message: Message):
     text = (
         "👋 Привет\\! Я бот для генерации кодов в инженерное меню\\.\n\n"
         "📌 *Доступные команды:*\n"
-        "/table — таблица кодов для всех часовых поясов\n"
+        "/table — таблица всех поясов \\+ полный день Китая\n"
         "/china — таблица кодов по Китайскому времени \\(UTC\\+8\\) на сутки\n"
         "/china\\_now — текущий код по Китайскому времени\n"
         "/code_utc \\[смещение\\] — код для конкретного UTC \\(например\\: /code_utc 3\\)\n"
@@ -302,7 +283,7 @@ async def send_welcome(message: Message):
         "/timezones — список поддерживаемых поясов\n"
         "/config — показать текущие настройки\n"
         "/reset\\_message — создать новое сообщение \\(если что\\-то сломалось\\)\n\n"
-        "🤖 Бот автоматически обновляет таблицу всех поясов каждый час"
+        "🤖 Бот автоматически обновляет таблицу каждый час"
     )
     await message.answer(text, parse_mode="MarkdownV2")
 
@@ -330,8 +311,27 @@ async def send_china_codes(message: Message):
     try:
         codes = generate_china_codes_for_day()
         now_china = get_china_time()
-        response = format_china_codes_table(codes, now_china)
-        await message.answer(response, parse_mode="HTML")
+        
+        table = (
+            f"🇨🇳 <b>Коды по Китайскому времени (UTC+8)</b>\n"
+            f"🔄 Обновлено: 📅 {now_china.strftime('%d.%m.%Y')} 🕒 {now_china.strftime('%H:%M:%S')} (Китай)\n\n"
+            f"<pre>"
+            f"┌──────────┬──────────┬─────────┐\n"
+            f"│   Время  │  Час     │   Код   │\n"
+            f"├──────────┼──────────┼─────────┤\n"
+        )
+        
+        for item in codes:
+            hour_display = f"{item['hour']:02d}:00"
+            table += f"│ {item['time']:<8} │ {hour_display:<8} │ {item['code']:7} │\n"
+        
+        table += (
+            f"└──────────┴──────────┴─────────┘\n"
+            f"</pre>\n"
+            f"⏰ Коды указаны для каждого часа (00:00 - 23:00)"
+        )
+        
+        await message.answer(table, parse_mode="HTML")
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
         logger.error(f"Error in /china: {e}")
@@ -426,11 +426,12 @@ async def list_timezones(message: Message):
 
 @dp.message(Command("table", "codes"))
 async def send_codes_table(message: Message):
-    """Отправляет таблицу кодов для всех часовых поясов (HTML)"""
+    """Отправляет таблицу кодов для всех часовых поясов + полный день Китая"""
     try:
         data = generate_all_timezone_data()
+        china_codes = generate_china_codes_for_day()
         now_local = get_local_time()
-        response = format_codes_table_html(data, now_local)
+        response = format_codes_table_html(data, now_local, china_codes)
         await message.answer(response, parse_mode="HTML")
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
