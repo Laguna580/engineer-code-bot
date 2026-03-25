@@ -2,6 +2,7 @@
 Файл с настройками бота.
 """
 
+SEND_AT_MINUTE = 0
 # ========== НАСТРОЙКИ ГРУППЫ И ВЕТКИ ==========
 GROUP_CHAT_ID = -1002828047738  # 🔴 ЗАМЕНИТЕ НА СВОЙ!
 TARGET_THREAD_ID = 1743        # 🔴 ЗАМЕНИТЕ НА СВОЙ!
@@ -16,8 +17,8 @@ PIN_MESSAGE = True
 
 # ========== ЧАСОВОЙ ПОЯС ==========
 DISPLAY_TIMEZONE = 'Europe/Moscow'
+CHINA_TIMEZONE = 'Asia/Shanghai'  # Китай, UTC+8
 
 # ========== НАСТРОЙКИ АВТОМАТИЧЕСКОЙ ОТПРАВКИ ==========
 ENABLE_HOURLY_UPDATES = True
-
 SEND_AT_MINUTE = 0
