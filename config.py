@@ -1,24 +1,21 @@
 """
-Файл с настройками бота.
+Настройки бота. Значения по умолчанию — рабочая группа; любое можно переопределить в .env.
+Токен (BOT_TOKEN) — только в .env, в репозиторий его не добавлять.
 """
+import os
 
-SEND_AT_MINUTE = 0
-# ========== НАСТРОЙКИ ГРУППЫ И ВЕТКИ ==========
-GROUP_CHAT_ID = -1002828047738  # 🔴 ЗАМЕНИТЕ НА СВОЙ!
-TARGET_THREAD_ID = 1743        # 🔴 ЗАМЕНИТЕ НА СВОЙ!
+GROUP_CHAT_ID = int(os.getenv("GROUP_CHAT_ID", "-1002828047738"))
+TARGET_THREAD_ID = int(os.getenv("TARGET_THREAD_ID", "1743"))
 
-# ========== НАСТРОЙКИ СООБЩЕНИЯ ==========
-# ID сообщения, которое нужно обновлять
-# Оставьте None, если бот должен создать новое сообщение при первом запуске
-MESSAGE_ID_TO_EDIT = 1923  # Например: 123, или None для автоматического создания
+# Сообщение, которое бот обновляет. Если его удалили, бот создаст новое и запомнит его в STATE_FILE.
+MESSAGE_ID_TO_EDIT = int(os.getenv("MESSAGE_ID_TO_EDIT", "1923")) or None
+STATE_FILE = os.getenv("STATE_FILE", "data/message_id")
 
-# Закреплять ли сообщение в чате
+# Закреплять ли новое сообщение
 PIN_MESSAGE = True
 
-# ========== ЧАСОВОЙ ПОЯС ==========
-DISPLAY_TIMEZONE = 'Europe/Moscow'
-CHINA_TIMEZONE = 'Asia/Shanghai'  # Китай, UTC+8
+DISPLAY_TIMEZONE = "Europe/Moscow"
 
-# ========== НАСТРОЙКИ АВТОМАТИЧЕСКОЙ ОТПРАВКИ ==========
+# Обновлять таблицу каждый час, в эту минуту
 ENABLE_HOURLY_UPDATES = True
 SEND_AT_MINUTE = 0

@@ -1,0 +1,20 @@
+# Сервер: /opt/labautosoft/engineer-code-bot. Отдельно от сайта — выкладка сайта бота не трогает.
+name: engineer-code-bot
+
+services:
+  bot:
+    build: .
+    image: engineer-code-bot
+    restart: unless-stopped
+    env_file: .env
+    # С VPS адрес api.telegram.org из DNS недоступен (таймаут), этот адрес Telegram — отвечает.
+    extra_hosts:
+      - 'api.telegram.org:149.154.167.220'
+    volumes:
+      - data:/data
+    logging:
+      driver: json-file
+      options: { max-size: '10m', max-file: '3' }
+
+volumes:
+  data:
